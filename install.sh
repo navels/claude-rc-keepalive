@@ -79,7 +79,7 @@ fi
 
 mkdir -p $PREFIX $LOGDIR ${CONF:h} $LA $PREFIX/state; chmod 700 $LOGDIR $PREFIX/state
 rm -rf $PREFIX/bin $PREFIX/lib; cp -R $SRC/bin $SRC/lib $PREFIX/; chmod 755 $PREFIX/bin/*
-{ cp -c "$(readlink $CLAUDE)" $RC_BIN.tmp 2>/dev/null || cp "$(readlink $CLAUDE)" $RC_BIN.tmp; } && mv -f $RC_BIN.tmp $RC_BIN
+( source $PREFIX/lib/common.zsh; copy_rc_bin ) || die "could not copy Claude Code to $RC_BIN"
 print -r -- $config > $CONF
 tmp=$(mktemp -d); mkplists $tmp
 for t in remote-control watchdog updater; do

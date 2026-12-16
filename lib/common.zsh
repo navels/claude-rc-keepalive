@@ -39,11 +39,28 @@ sid_pid()  { ps -U $(id -u) -o pid=,command= | awk -v CL="$CLAUDE" -v RB="$RC_BI
 # the executable to start remote control with: the fixed path once installed
 rc_exe() { [[ -x $RC_BIN ]] && print -r -- $RC_BIN || print -r -- $CLAUDE; }
 # make RC_BIN a copy of the version ~/.local/bin/claude points to (a clone where
-# the file system supports it: instant, no extra space; atomic, so a running rc
-# keeps its old file)
+# the file system supports it: instant, no extra space; a running rc keeps its
+# old file). Since 2.1.349 a version is an app bundle and versions/<v> a symlink
+# to the program in it; macOS kills that program (exit 137) when it is copied
+# out of the bundle. So the whole bundle is copied next to RC_BIN, and RC_BIN is
+# a symlink into it. A copy that doesn't run never replaces the old one.
 copy_rc_bin() {
-  local v; v=$(readlink "$CLAUDE") || return 1; [[ -f $v ]] || return 1
-  { cp -c "$v" "$RC_BIN.tmp" 2>/dev/null || cp "$v" "$RC_BIN.tmp"; } && mv -f "$RC_BIN.tmp" "$RC_BIN"
+  local v new app=${RC_BIN:h}/claude.app in=Contents/MacOS/claude
+  v=$(readlink "$CLAUDE") || return 1; [[ -f $v ]] || return 1; v=${v:A}
+  rm -rf "$RC_BIN.tmp" "$app.tmp" "$app.old"
+  if [[ $v == */claude.app/$in ]]; then
+    { cp -Rc "${v%/$in}" "$app.tmp" 2>/dev/null || { rm -rf "$app.tmp"; cp -R "${v%/$in}" "$app.tmp"; }; } || return 1
+    new=$app.tmp/$in
+  else
+    { cp -c "$v" "$RC_BIN.tmp" 2>/dev/null || cp "$v" "$RC_BIN.tmp"; } || return 1
+    new=$RC_BIN.tmp
+  fi
+  "$new" --version >/dev/null 2>&1 || { rm -rf "$RC_BIN.tmp" "$app.tmp"; return 1; }
+  if [[ -d $app.tmp ]]; then
+    [[ ! -e $app ]] || mv "$app" "$app.old" || return 1
+    mv "$app.tmp" "$app" && ln -s claude.app/$in "$RC_BIN.tmp" || return 1
+  fi
+  mv -f "$RC_BIN.tmp" "$RC_BIN" && rm -rf "$app.old"
 }
 # hash of a binary's code signature: the same for every copy of a build
 cdhash() { codesign -dvvv "$1" 2>&1 | awk -F= '/^CDHash=/{print $2; exit}'; }
@@ -55,6 +72,8 @@ running_version() {
   out=$(lsof -a -p "$1" -d txt -Fin 2>/dev/null | awk '/^i/{i=substr($0,2)} /^n/{print i" "substr($0,2); exit}')
   [[ -n $out ]] || return 0
   ino=${out%% *}; p=${out#* }
+  # since 2.1.349 a version is an app bundle: versions/bundles/<v>@<hash>/claude.app/Contents/MacOS/claude
+  [[ $p == */claude/versions/bundles/*@*/* ]] && { p=${p#*/versions/bundles/}; print -r -- ${p%%@*}; return 0; }
   [[ $p == */claude/versions/* ]] && { print -r -- ${p:t}; return 0; }
   [[ "$(stat -f %i "$p" 2>/dev/null)" == "$ino" ]] || return 0
   h=$(cdhash "$p"); [[ -n $h ]] || return 0

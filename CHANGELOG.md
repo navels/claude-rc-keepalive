@@ -11,6 +11,11 @@
   is now a copy (an APFS clone, instant and free). The running version is found
   by its code signature instead of its inode. `claude-rc-status` points out a
   leftover hard link; the next update restart replaces it, or reinstall.
+- Fix: since Claude Code 2.1.349 a version is an app bundle, and macOS kills the
+  program (exit 137) when it is copied out of it, so the update restart took
+  remote control down for good. The fixed path now holds a copy of the whole
+  bundle, with `claude` a symlink into it. A copy that doesn't run no longer
+  replaces the old one, and the updater then leaves remote control running.
 - `tests/fixed-path`: offline check for the above.
 
 ## 0.1.3 — 2026-10-20
